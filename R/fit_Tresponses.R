@@ -370,14 +370,23 @@ fitAvT = function(
     # nlme error out instead of returning a fit -- fall back to a plain nlsLM
     # fit (no random effect) so the group isn't dropped entirely, rather than
     # only falling back when random_effect_col itself has a single level.
+    # nlme matches unnamed starting values to the fixed effects by position, so
+    # start_vals must be ordered like `fixed` (Aopt, b, Topt), not (Aopt, Topt, b)
     A_Topt <- tryCatch(
       nlme(model = formula_v,
            fixed = (Aopt + b + Topt ~ 1),
            random = random_intercept_formula("Aopt", random_effect_col),
            data = df,
-           start = start_vals),
+           start = start_vals[c("Aopt", "b", "Topt")]),
       error = function(e) NULL
     )
+    # For some small, poorly identified groups nlme reports convergence without
+    # moving from its starting values; that is not a fit, so use the nlsLM fallback
+    if (!is.null(A_Topt) &&
+        isTRUE(all.equal(unname(nlme::fixef(A_Topt)), unname(start_vals[c("Aopt", "b", "Topt")]),
+                         tolerance = 1e-8))) {
+      A_Topt <- NULL
+    }
     if (is.null(A_Topt)) {
       A_Topt <- nlsLM(formula_v, data = df, start = as.list(start_vals))
     }
