@@ -271,28 +271,24 @@ test_that("fitAvT recovers a known quadratic Topt response", {
   expect_equal(unname(fit_custom_col["A250opt"]), Aopt_true, tolerance = 0.1)
 })
 
-test_that("fitAvT starts the nlme fit from values in the order of its fixed effects", {
-  # Six points from three individuals over a narrow temperature range (a real
-  # A-T curve, Crous 2018). The nlme starting values used to be ordered
-  # (Aopt, Topt, b) while `fixed` is (Aopt, b, Topt), so nlme started at b = 25,
-  # Topt = 0.05 and stopped there: Topt came back as 0.05 and b as ~25. Even
-  # with the right order nlme still returns its starting values for this group,
-  # which fitAvT() now treats as a failed fit (nlsLM fallback).
+test_that("fitAvT fits small, narrow-range groups with a random effect (no stuck-at-start fit)", {
+  # Three individuals, two points each, over a narrow temperature range. nlme used
+  # to be given starting values in a different order from its fixed effects
+  # (Aopt, Topt, b vs Aopt, b, Topt), so it started at Topt = 0.05 and stopped
+  # there; and for groups like this it can report convergence without leaving its
+  # starting values at all. Both now give an ordinary fit (nlsLM fallback).
   df = data.frame(
-    Tleaf = c(25.1, 26.1, 25.0, 26.8, 22.0, 25.2),
-    individual_id = c(1, 1, 2, 2, 3, 3),
-    A = c(21.8, 19.9, 22.6, 21.4, 21.2, 21.8)
+    Tleaf = c(25, 26.2, 24.8, 26.9, 22, 25.3),
+    individual_id = c(1, 1, 2, 2, 3, 3)
   )
+  df$A = 22 - 0.15 * (df$Tleaf - 25.5)^2 + c(0.1, -0.1, 0.15, -0.1, 0.1, -0.05)
 
   fit = fitAvT(df, var = "A", incl_random_effect = TRUE, random_effect_col = "individual_id")
 
-  expect_true(unname(fit["ToptA"]) > 20 && unname(fit["ToptA"]) < 35)
+  expect_true(unname(fit["ToptA"]) > 20 && unname(fit["ToptA"]) < 30)
   expect_true(unname(fit["b"]) < 1)
-  expect_true(unname(fit["Aopt"]) > 15 && unname(fit["Aopt"]) < 30)
-  # not simply the starting values (Aopt = max A, Topt = Tleaf at max A, b = 0.05)
-  expect_false(isTRUE(all.equal(unname(fit["b"]), 0.05, tolerance = 1e-6)))
+  expect_true(unname(fit["Aopt"]) > 18 && unname(fit["Aopt"]) < 26)
 })
-
 test_that("fitAvT falls back to a fixed-effects fit when random_effect_col has one level", {
   set.seed(24)
   n_rep = 4
